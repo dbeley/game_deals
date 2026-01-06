@@ -1,12 +1,13 @@
-import logging
-import time
 import argparse
-import requests
 import configparser
+import logging
 import re
-from howlongtobeatpy import HowLongToBeat
+import time
 from statistics import mean
 from urllib.parse import quote_plus
+
+import requests
+from howlongtobeatpy import HowLongToBeat
 
 logger = logging.getLogger()
 temps_debut = time.time()
@@ -31,11 +32,11 @@ def get_appid_from_steam_url(url):
     # Check if it's already just a numeric ID
     if isinstance(url, int) or (isinstance(url, str) and url.strip().isdigit()):
         return int(url)
-    
+
     # Try to extract from URL
     try:
         # Handle both /app/ and /sub/ URLs
-        match = re.search(r'/(app|sub)/(\d+)', url)
+        match = re.search(r"/(app|sub)/(\d+)", url)
         if match:
             return int(match.group(2))
         return int(url.split("/")[4])
@@ -109,7 +110,8 @@ def get_itad_historical_low(api_key, plain, region, country):
 def get_itad_current_price(api_key, appid, plain, region, country):
     url = f"https://api.isthereanydeal.com/v01/game/prices/?key={api_key}&plains={plain}&region={region}&country={country}&shops=steam&added=0"
     result = requests.get(url).json()
-    # for some reasons there are sometimes several entries for one game. Get the one with the correct Steam URL.
+    # for some reasons there are sometimes several entries for one game.
+    # Get the one with the correct Steam URL.
     correct_result = None
     for x in result["data"][plain]["list"]:
         if str(appid) in x["url"]:
@@ -220,24 +222,22 @@ def get_metacritic_info(game_name, interactive=True):
     try:
         # Search for game
         search_query = quote_plus(game_name)
-        search_url = f"https://www.metacritic.com/search/{search_query}/"
-        headers = {'User-Agent': 'Mozilla/5.0'}
-        
+
         logger.debug(f"Searching Metacritic for: {game_name}")
         # Note: Metacritic requires scraping or API key. This is a placeholder.
         # You may need to manually provide data or use a different approach
-        
+
         if interactive:
             print(f"\n[Metacritic] Could not auto-fetch for '{game_name}'")
             print(f"Search URL: https://www.metacritic.com/search/{search_query}/")
             score = input("Enter Metacritic score (or press Enter to skip): ").strip()
             count = input("Enter number of reviews (or press Enter to skip): ").strip()
-            
+
             if score and count:
                 return {
                     "metacritic_score": int(score),
                     "metacritic_count": int(count),
-                    "metacritic_url": f"https://www.metacritic.com/search/{search_query}/"
+                    "metacritic_url": f"https://www.metacritic.com/search/{search_query}/",
                 }
         return None
     except Exception as e:
@@ -252,19 +252,25 @@ def get_igdb_info(game_name, api_key=None, interactive=True):
             logger.debug("IGDB API key not provided")
             if interactive:
                 print(f"\n[IGDB] No API key configured for '{game_name}'")
-                print(f"Get API key at: https://api.igdb.com/")
-                print(f"Search manually: https://www.igdb.com/search?q={quote_plus(game_name)}")
-                rating = input("Enter IGDB rating 0-100 (or press Enter to skip): ").strip()
-                count = input("Enter number of ratings (or press Enter to skip): ").strip()
-                
+                print("Get API key at: https://api.igdb.com/")
+                print(
+                    f"Search manually: https://www.igdb.com/search?q={quote_plus(game_name)}"
+                )
+                rating = input(
+                    "Enter IGDB rating 0-100 (or press Enter to skip): "
+                ).strip()
+                count = input(
+                    "Enter number of ratings (or press Enter to skip): "
+                ).strip()
+
                 if rating and count:
                     return {
                         "igdb_rating": float(rating),
                         "igdb_count": int(count),
-                        "igdb_url": f"https://www.igdb.com/search?q={quote_plus(game_name)}"
+                        "igdb_url": f"https://www.igdb.com/search?q={quote_plus(game_name)}",
                     }
             return None
-            
+
         # If API key exists, make actual API call
         # This would require OAuth2 implementation
         logger.debug("IGDB API implementation needed")
@@ -278,18 +284,22 @@ def get_backloggd_info(game_name, interactive=True):
     """Get Backloggd rating"""
     try:
         logger.debug(f"Searching Backloggd for: {game_name}")
-        
+
         if interactive:
             print(f"\n[Backloggd] Search for '{game_name}'")
-            print(f"Search URL: https://www.backloggd.com/search/?q={quote_plus(game_name)}")
-            rating = input("Enter Backloggd rating 0-5 (or press Enter to skip): ").strip()
+            print(
+                f"Search URL: https://www.backloggd.com/search/?q={quote_plus(game_name)}"
+            )
+            rating = input(
+                "Enter Backloggd rating 0-5 (or press Enter to skip): "
+            ).strip()
             count = input("Enter number of ratings (or press Enter to skip): ").strip()
-            
+
             if rating and count:
                 return {
                     "backloggd_rating": float(rating),
                     "backloggd_count": int(count),
-                    "backloggd_url": f"https://www.backloggd.com/search/?q={quote_plus(game_name)}"
+                    "backloggd_url": f"https://www.backloggd.com/search/?q={quote_plus(game_name)}",
                 }
         return None
     except Exception as e:
@@ -301,18 +311,22 @@ def get_grouvee_info(game_name, interactive=True):
     """Get Grouvee rating"""
     try:
         logger.debug(f"Searching Grouvee for: {game_name}")
-        
+
         if interactive:
             print(f"\n[Grouvee] Search for '{game_name}'")
-            print(f"Search URL: https://www.grouvee.com/search/?q={quote_plus(game_name)}")
-            rating = input("Enter Grouvee rating 0-5 (or press Enter to skip): ").strip()
+            print(
+                f"Search URL: https://www.grouvee.com/search/?q={quote_plus(game_name)}"
+            )
+            rating = input(
+                "Enter Grouvee rating 0-5 (or press Enter to skip): "
+            ).strip()
             count = input("Enter number of ratings (or press Enter to skip): ").strip()
-            
+
             if rating and count:
                 return {
                     "grouvee_rating": float(rating),
                     "grouvee_count": int(count),
-                    "grouvee_url": f"https://www.grouvee.com/search/?q={quote_plus(game_name)}"
+                    "grouvee_url": f"https://www.grouvee.com/search/?q={quote_plus(game_name)}",
                 }
         return None
     except Exception as e:
@@ -324,18 +338,22 @@ def get_glitchwave_info(game_name, interactive=True):
     """Get Glitchwave rating"""
     try:
         logger.debug(f"Searching Glitchwave for: {game_name}")
-        
+
         if interactive:
             print(f"\n[Glitchwave] Search for '{game_name}'")
-            print(f"Search URL: https://glitchwave.com/search/?q={quote_plus(game_name)}")
-            rating = input("Enter Glitchwave rating 0-100 (or press Enter to skip): ").strip()
+            print(
+                f"Search URL: https://glitchwave.com/search/?q={quote_plus(game_name)}"
+            )
+            rating = input(
+                "Enter Glitchwave rating 0-100 (or press Enter to skip): "
+            ).strip()
             count = input("Enter number of ratings (or press Enter to skip): ").strip()
-            
+
             if rating and count:
                 return {
                     "glitchwave_rating": float(rating),
                     "glitchwave_count": int(count),
-                    "glitchwave_url": f"https://glitchwave.com/search/?q={quote_plus(game_name)}"
+                    "glitchwave_url": f"https://glitchwave.com/search/?q={quote_plus(game_name)}",
                 }
         return None
     except Exception as e:
@@ -347,18 +365,22 @@ def get_openscore_info(game_name, interactive=True):
     """Get OpenScore (OpenCritic) rating"""
     try:
         logger.debug(f"Searching OpenScore for: {game_name}")
-        
+
         if interactive:
             print(f"\n[OpenScore/OpenCritic] Search for '{game_name}'")
-            print(f"Search URL: https://opencritic.com/search?q={quote_plus(game_name)}")
-            rating = input("Enter OpenCritic score 0-100 (or press Enter to skip): ").strip()
+            print(
+                f"Search URL: https://opencritic.com/search?q={quote_plus(game_name)}"
+            )
+            rating = input(
+                "Enter OpenCritic score 0-100 (or press Enter to skip): "
+            ).strip()
             count = input("Enter number of reviews (or press Enter to skip): ").strip()
-            
+
             if rating and count:
                 return {
                     "openscore_rating": float(rating),
                     "openscore_count": int(count),
-                    "openscore_url": f"https://opencritic.com/search?q={quote_plus(game_name)}"
+                    "openscore_url": f"https://opencritic.com/search?q={quote_plus(game_name)}",
                 }
         return None
     except Exception as e:
@@ -368,8 +390,14 @@ def get_openscore_info(game_name, interactive=True):
 
 def get_game_infos(urls, interactive=True):
     config = read_config()
-    itad_api = config["ITAD"]["api_key"] if config.has_option("ITAD", "api_key") else None
-    igdb_api = config["IGDB"]["api_key"] if config.has_section("IGDB") and config.has_option("IGDB", "api_key") else None
+    itad_api = (
+        config["ITAD"]["api_key"] if config.has_option("ITAD", "api_key") else None
+    )
+    igdb_api = (
+        config["IGDB"]["api_key"]
+        if config.has_section("IGDB") and config.has_option("IGDB", "api_key")
+        else None
+    )
 
     list_game_infos = []
     for url in urls:
@@ -381,48 +409,50 @@ def get_game_infos(urls, interactive=True):
             logger.debug(f"Steam: {steam_infos}")
             if steam_infos:
                 game_name = steam_infos["name"]
-                
+
                 # ITAD
                 itad_infos = None
                 if itad_api:
                     itad_infos = get_itad_infos(itad_api, appid)
                     logger.debug(f"ITAD: {itad_infos}")
-                
+
                 # HowLongToBeat
                 howlongtobeat_infos = get_howlongtobeat_infos(game_name)
                 logger.debug(f"HowLongToBeat: {howlongtobeat_infos}")
-                
+
                 # ProtonDB
                 protondb_infos = None
                 try:
                     protondb_infos = get_protondb_infos(appid)
                     logger.debug(f"ProtonDB: {protondb_infos}")
-                except:
+                except Exception:
                     logger.debug("ProtonDB fetch failed")
-                
+
                 # New rating sources
                 metacritic_infos = get_metacritic_info(game_name, interactive)
                 logger.debug(f"Metacritic: {metacritic_infos}")
-                
+
                 igdb_infos = get_igdb_info(game_name, igdb_api, interactive)
                 logger.debug(f"IGDB: {igdb_infos}")
-                
+
                 backloggd_infos = get_backloggd_info(game_name, interactive)
                 logger.debug(f"Backloggd: {backloggd_infos}")
-                
+
                 grouvee_infos = get_grouvee_info(game_name, interactive)
                 logger.debug(f"Grouvee: {grouvee_infos}")
-                
+
                 glitchwave_infos = get_glitchwave_info(game_name, interactive)
                 logger.debug(f"Glitchwave: {glitchwave_infos}")
-                
+
                 openscore_infos = get_openscore_info(game_name, interactive)
                 logger.debug(f"OpenScore: {openscore_infos}")
-                
+
                 list_game_infos.append(
                     {
                         "appid": appid,
-                        "url": f"https://store.steampowered.com/app/{appid}/" if isinstance(url, int) or url.strip().isdigit() else url,
+                        "url": f"https://store.steampowered.com/app/{appid}/"
+                        if isinstance(url, int) or url.strip().isdigit()
+                        else url,
                         "steam": steam_infos,
                         "itad": itad_infos,
                         "howlongtobeat": howlongtobeat_infos,
@@ -536,8 +566,7 @@ def format_game_info(game_info):
         )
         howlongtobeat_format = (
             f"[{howlongtobeat_main}h]({howlongtobeat_url})"
-            if howlongtobeat_main != ""
-            and howlongtobeat_url != ""
+            if howlongtobeat_main != "" and howlongtobeat_url != ""
             else ""
         )
     else:
@@ -629,7 +658,7 @@ def get_game_info_for_url(url, game_infos):
     """Find game info by matching URL or appid"""
     # Normalize the input URL/ID
     input_appid = get_appid_from_steam_url(url)
-    
+
     for i in game_infos:
         game_appid = i.get("appid")
         if game_appid == input_appid:
@@ -660,7 +689,7 @@ def create_output(game_infos, file_content):
         "|"
     )
     separator = "|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|"
-    if not any([len(x) > 1 for x in file_content]):
+    if not any(len(x) > 1 for x in file_content):
         content = [format_game_info(x) for x in game_infos]
         content.insert(0, separator)
         content.insert(0, header)
@@ -668,9 +697,7 @@ def create_output(game_infos, file_content):
     else:
         for line in file_content:
             if len(line) > 2:
-                raise ValueError(
-                    "File content malformed. See example file for help about the format."
-                )
+                raise ValueError("Wrong format, check the example file for reference")
             if len(line) == 2:
                 content.append(f"**{line[0].replace('_', ' ')} - {line[1]}**\n")
                 content.append(header)
@@ -688,11 +715,13 @@ def create_output(game_infos, file_content):
 
 def main():
     args = parse_args()
-    with open(args.file, "r") as f:
+    with open(args.file) as f:
         file_content = [x.strip().split(" ") for x in f.readlines()]
 
     interactive = not args.no_interactive
-    game_infos = get_game_infos([x[0] for x in file_content if len(x) == 1], interactive=interactive)
+    game_infos = get_game_infos(
+        [x[0] for x in file_content if len(x) == 1], interactive=interactive
+    )
     output = create_output(game_infos, file_content)
 
     output_filename = f"{int(time.time())}_game_deals.txt"
@@ -720,7 +749,12 @@ def parse_args():
         action="store_true",
         default=False,
     )
-    parser.add_argument("file", nargs="?", type=str, help="File containing Steam URLs or App IDs (one per line).")
+    parser.add_argument(
+        "file",
+        nargs="?",
+        type=str,
+        help="File containing Steam URLs or App IDs (one per line).",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=args.loglevel, format=format)

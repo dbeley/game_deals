@@ -1,0 +1,22 @@
+[hooks.ruff-check]
+run = "ruff check --fix {files}"
+glob = "*.py"
+
+[hooks.ruff-format]
+run = "ruff format {files}"
+glob = "*.py"
+
+[hooks.pyright]
+run = "pyright {files}"
+glob = "*.py"
+pass_filenames = true
+
+[hooks.check-yaml]
+run = "python -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]'"
+glob = "*.{yaml,yml}"
+system = true
+
+[hooks.end-of-file-fixer]
+run = "sh -c 'for f in \"$@\"; do [ -f \"$f\" ] && [ -n \"$(tail -c 1 \"$f\")\" ] && echo >> \"$f\"; done' _"
+glob = "*"
+system = true
