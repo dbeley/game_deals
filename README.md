@@ -1,6 +1,6 @@
 # game_deals
 
-This script creates a formatted Reddit markdown table from a list of Steam games with comprehensive quality indicators from multiple rating sources.
+This script creates a formatted Reddit markdown table from a list of Steam games with multiple rating indicators coming from different sources.
 
 ## Features
 
@@ -15,8 +15,6 @@ This script creates a formatted Reddit markdown table from a list of Steam games
   - OpenCritic/OpenScore ratings
   - HowLongToBeat completion times
   - ProtonDB Linux compatibility ratings
-- **Flexible Input**: Accepts Steam URLs or Steam App IDs directly
-- **Interactive Mode**: Prompts for manual data entry when APIs are unavailable
 
 ## Requirements
 
@@ -91,11 +89,20 @@ Tier_3 9€
 
 ### Running the Script
 
-**Interactive mode (default):**
+**Using a file (interactive mode - default):**
 ```bash
 python game_deals.py example.txt
 ```
 You'll be prompted to manually enter ratings for sources without API access.
+
+**Using CLI arguments directly:**
+```bash
+python game_deals.py --games 466560 1080110 588650
+```
+Or with URLs:
+```bash
+python game_deals.py -g https://store.steampowered.com/app/466560/Northgard/ 1080110
+```
 
 **Non-interactive mode:**
 ```bash

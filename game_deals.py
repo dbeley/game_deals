@@ -86,7 +86,7 @@ def get_itad_plain(api_key, appid):
     url = f"https://api.isthereanydeal.com/v02/game/plain/?key={api_key}&shop=steam&game_id=app%2F{appid}&url=&title=&optional="
     result = requests.get(url).json()
     logger.debug(f"{url}: {result}")
-    if result:
+    if result and "data" in result:
         if isinstance(result["data"], dict):
             if "plain" in result["data"]:
                 return result["data"]["plain"]
@@ -345,7 +345,7 @@ def get_glitchwave_info(game_name, interactive=True):
                 f"Search URL: https://glitchwave.com/search/?q={quote_plus(game_name)}"
             )
             rating = input(
-                "Enter Glitchwave rating 0-100 (or press Enter to skip): "
+                "Enter Glitchwave rating 0-5 (or press Enter to skip): "
             ).strip()
             count = input("Enter number of ratings (or press Enter to skip): ").strip()
 
@@ -615,7 +615,7 @@ def format_game_info(game_info):
         count = game_info["glitchwave"].get("glitchwave_count", "")
         url_gw = game_info["glitchwave"].get("glitchwave_url", "")
         if rating and count and url_gw:
-            glitchwave_format = f"[{rating}/100 ({count})]({url_gw})"
+            glitchwave_format = f"[{rating}/5 ({count})]({url_gw})"
 
     # OpenScore
     openscore_format = ""
@@ -715,8 +715,15 @@ def create_output(game_infos, file_content):
 
 def main():
     args = parse_args()
-    with open(args.file) as f:
-        file_content = [x.strip().split(" ") for x in f.readlines()]
+
+    if args.games:
+        file_content = [[x.strip()] for x in args.games]
+    elif args.file:
+        with open(args.file) as f:
+            file_content = [x.strip().split(" ") for x in f.readlines()]
+    else:
+        logger.error("Either --games or file argument must be provided.")
+        return
 
     interactive = not args.no_interactive
     game_infos = get_game_infos(
@@ -730,6 +737,12 @@ def main():
 
     logger.info(f"Output written to: {output_filename}")
     logger.info("Runtime : %.2f seconds." % (time.time() - temps_debut))
+
+    print("\n" + "=" * 80)
+    print("OUTPUT (ready to copy-paste):")
+    print("=" * 80 + "\n")
+    print(output)
+    print("\n" + "=" * 80)
 
 
 def parse_args():
@@ -748,6 +761,13 @@ def parse_args():
         help="Disable interactive prompts for missing data.",
         action="store_true",
         default=False,
+    )
+    parser.add_argument(
+        "-g",
+        "--games",
+        nargs="+",
+        type=str,
+        help="Steam URLs or App IDs to process (space-separated).",
     )
     parser.add_argument(
         "file",
