@@ -1,13 +1,10 @@
 import argparse
-import configparser
 import logging
 import re
 import time
-from statistics import mean
 from urllib.parse import quote_plus
 
 import requests
-from howlongtobeatpy import HowLongToBeat
 
 logger = logging.getLogger()
 temps_debut = time.time()
@@ -21,10 +18,116 @@ PROTONDB_RATINGS = {
 }
 
 
-def read_config():
-    config = configparser.ConfigParser()
-    config.read("config.ini")
-    return config
+def create_slug(game_name):
+    """Create URL slug from game name"""
+    slug = game_name.lower()
+    slug = re.sub(r"[^\w\s-]", "", slug)
+    slug = re.sub(r"[-\s]+", "-", slug)
+    slug = slug.strip("-")
+    return slug
+
+
+def get_manual_input(service_name, game_name, search_url, rating_scale):
+    """Prompt user for manual input - displays search URL for user to check manually"""
+    print(f"\n[{service_name}] Please check manually for '{game_name}'")
+    print(f"Search URL: {search_url}")
+    print("Click the URL above to search, then enter the data below.")
+
+    # Determine the field names based on service
+    service_key = service_name.lower().replace(" ", "").replace("/", "")
+
+    # Special cases for field naming
+    if service_key == "opencritic":
+        service_key = "openscore"
+
+    if service_key in ["metacritic", "igdb", "openscore"]:
+        rating_field = (
+            f"{service_key}_score"
+            if service_key == "metacritic"
+            else f"{service_key}_rating"
+        )
+        count_field = f"{service_key}_count"
+    elif service_key == "howlongtobeat":
+        # HowLongToBeat has different fields
+        main = input("Enter main story hours (or press Enter to skip): ").strip()
+        main_extra = input("Enter main+extra hours (or press Enter to skip): ").strip()
+        completionist = input(
+            "Enter completionist hours (or press Enter to skip): "
+        ).strip()
+
+        if main or main_extra or completionist:
+            result = {"howlongtobeat_url": search_url}
+            if main:
+                result["howlongtobeat_main"] = float(main.replace(",", "."))
+            if main_extra:
+                result["howlongtobeat_main_extra"] = float(main_extra.replace(",", "."))
+            if completionist:
+                result["howlongtobeat_completionist"] = float(
+                    completionist.replace(",", ".")
+                )
+            return result
+        return None
+    else:
+        rating_field = f"{service_key}_rating"
+        count_field = f"{service_key}_count"
+
+    rating = input(
+        f"Enter {service_name} rating {rating_scale} (or press Enter to skip): "
+    ).strip()
+    count = input("Enter number of reviews/ratings (or press Enter to skip): ").strip()
+
+    if rating and count:
+        return {
+            rating_field: float(rating.replace(",", "."))
+            if "." in rating or "," in rating
+            else int(rating),
+            count_field: int(count),
+            f"{service_key}_url": search_url,
+        }
+    return None
+
+
+def get_manual_itad_input(game_name, appid):
+    """Prompt user for manual ITAD price input"""
+    print(f"\n[IsThereAnyDeal] Please check manually for '{game_name}'")
+    print("Search URL: https://isthereanydeal.com/")
+    print(f"Steam Store URL: https://store.steampowered.com/app/{appid}/")
+    print("Search for the game on ITAD, then enter the pricing data below.")
+
+    current_price = input(
+        "Enter current Steam price (e.g., 19.99) (or press Enter to skip): "
+    ).strip()
+    current_currency = input(
+        "Enter currency (e.g., USD, EUR) (or press Enter to skip): "
+    ).strip()
+    historical_low = input(
+        "Enter historical lowest price (e.g., 9.99) (or press Enter to skip): "
+    ).strip()
+    historical_currency = input(
+        "Enter historical low currency (or press Enter to skip): "
+    ).strip()
+    historical_shop = input(
+        "Enter shop name for historical low (or press Enter to skip): "
+    ).strip()
+
+    if (
+        current_price
+        and current_currency
+        and historical_low
+        and historical_currency
+        and historical_shop
+    ):
+        return {
+            "appid": appid,
+            "plain": None,
+            "current_price_price": float(current_price.replace(",", ".")),
+            "current_price_currency": current_currency,
+            "current_price_shop": "Steam",
+            "historical_low_price": float(historical_low.replace(",", ".")),
+            "historical_low_currency": historical_currency,
+            "historical_low_shop": historical_shop,
+        }
+    return None
 
 
 def get_appid_from_steam_url(url):
@@ -82,323 +185,69 @@ def get_steam_info(appid):
         return None
 
 
-def get_itad_plain(api_key, appid):
-    url = f"https://api.isthereanydeal.com/v02/game/plain/?key={api_key}&shop=steam&game_id=app%2F{appid}&url=&title=&optional="
-    result = requests.get(url).json()
-    logger.debug(f"{url}: {result}")
-    if result and "data" in result:
-        if isinstance(result["data"], dict):
-            if "plain" in result["data"]:
-                return result["data"]["plain"]
+def get_itad_infos(appid, game_name, interactive=True):
+    """Get ITAD pricing info via manual input"""
+    if interactive:
+        return get_manual_itad_input(game_name, appid)
     return None
 
 
-def get_itad_historical_low(api_key, plain, region, country):
-    url = f"https://api.isthereanydeal.com/v01/game/lowest/?key={api_key}&plains={plain}&region={region}&country={country}"
-    result = requests.get(url).json()
-    logger.debug(f"{url}: {result}")
-    if result:
-        if "price" in result["data"][plain]:
-            return {
-                "historical_low_price": result["data"][plain]["price"],
-                "historical_low_currency": result[".meta"]["currency"],
-                "historical_low_shop": result["data"][plain]["shop"]["name"],
-            }
+def get_howlongtobeat_infos(search, interactive=True):
+    if interactive:
+        return get_manual_input(
+            "HowLongToBeat",
+            search,
+            f"https://howlongtobeat.com/?q={quote_plus(search)}",
+            "hours",
+        )
     return None
 
 
-def get_itad_current_price(api_key, appid, plain, region, country):
-    url = f"https://api.isthereanydeal.com/v01/game/prices/?key={api_key}&plains={plain}&region={region}&country={country}&shops=steam&added=0"
-    result = requests.get(url).json()
-    # for some reasons there are sometimes several entries for one game.
-    # Get the one with the correct Steam URL.
-    correct_result = None
-    for x in result["data"][plain]["list"]:
-        if str(appid) in x["url"]:
-            correct_result = x
-    logger.debug(f"{url}: {correct_result}")
-    if correct_result:
-        return {
-            "current_price_price": correct_result["price_new"],
-            "current_price_currency": result[".meta"]["currency"],
-            "current_price_shop": correct_result["shop"]["name"],
-        }
-    else:
-        return None
-
-
-def get_itad_infos(api_key, appid):
-    # plain is the internal itad id for a game
-    plain = get_itad_plain(api_key, appid)
-    if plain:
-        historical_low = get_itad_historical_low(api_key, plain, "us", "US")
-        current_price = get_itad_current_price(api_key, appid, plain, "us", "US")
-    else:
-        historical_low = None
-        current_price = None
-    if plain and historical_low and current_price:
-        return {
-            "appid": appid,
-            "plain": plain,
-            "historical_low_price": historical_low["historical_low_price"]
-            if "historical_low_price" in historical_low
-            else None,
-            "historical_low_currency": historical_low["historical_low_currency"]
-            if "historical_low_currency" in historical_low
-            else None,
-            "historical_low_shop": historical_low["historical_low_shop"]
-            if "historical_low_shop" in historical_low
-            else None,
-            "current_price_price": current_price["current_price_price"]
-            if "current_price_price" in current_price
-            else None,
-            "current_price_currency": current_price["current_price_currency"]
-            if "current_price_currency" in current_price
-            else None,
-            "current_price_shop": current_price["current_price_shop"]
-            if "current_price_shop" in current_price
-            else None,
-        }
-    else:
-        return None
-
-
-# def get_opencritic_id(search):
-#     url = f"https://api.opencritic.com/api/game/search?criteria={search}"
-#     result = requests.get(url).json()
-#     logger.debug(f"opencritic result: {result}")
-
-#     if result:
-#         if "API key is required" in result["message"]:
-#             return None
-#         return result[0]["id"]
-#     else:
-#         return None
-
-
-# def get_opencritic_infos(search):
-#     opencritic_id = get_opencritic_id(search)
-#     if opencritic_id:
-#         url = f"https://api.opencritic.com/api/game/{opencritic_id}"
-#         result = requests.get(url).json()
-
-#         return {
-#             "opencritic_tier": result["tier"],
-#             "opencritic_median_score": result["medianScore"],
-#             "opencritic_reviews_number": result["numReviews"],
-#         }
-#     return None
-
-
-def get_howlongtobeat_infos(search):
-    result = HowLongToBeat().search(search)
-    if result:
-        return {
-            "howlongtobeat_url": result[0].game_web_link,
-            "howlongtobeat_main": result[0].main_story,
-            "howlongtobeat_main_extra": result[0].main_extra,
-            "howlongtobeat_completionist": result[0].completionist,
-        }
-    return None
-
-
-def get_protondb_infos(appid):
-    # TODO
-    url = f"https://protondb.max-p.me/games/{appid}/reports"
+def get_protondb_infos(appid, interactive=True):
+    """Get ProtonDB rating via manual input"""
     protondb_url = f"https://www.protondb.com/app/{appid}"
-    result = requests.get(url).json()
-    mean_score = 0
-    if len(result) > 0:
-        tiers = [x["rating"] for x in result]
-        mean_score = int(round(mean([PROTONDB_RATINGS[x] for x in tiers]), 0))
-    rating = list(PROTONDB_RATINGS.keys())[
-        list(PROTONDB_RATINGS.values()).index(mean_score)
-    ]
-    return {"protondb_url": protondb_url, "protondb_rating": rating}
 
+    if interactive:
+        print(f"\n[ProtonDB] Please check manually for app {appid}")
+        print(f"ProtonDB URL: {protondb_url}")
+        print("Click the URL above and check the rating tier badge.")
+        print("Enter the corresponding number:")
+        print("  1 = Platinum")
+        print("  2 = Gold")
+        print("  3 = Silver")
+        print("  4 = Bronze")
+        print("  5 = Borked")
 
-def get_metacritic_info(game_name, interactive=True):
-    """Get Metacritic score and review count"""
-    try:
-        # Search for game
-        search_query = quote_plus(game_name)
+        rating_input = input("Enter rating (1-5) (or press Enter to skip): ").strip()
 
-        logger.debug(f"Searching Metacritic for: {game_name}")
-        # Note: Metacritic requires scraping or API key. This is a placeholder.
-        # You may need to manually provide data or use a different approach
+        rating_map = {
+            "1": "Platinum",
+            "2": "Gold",
+            "3": "Silver",
+            "4": "Bronze",
+            "5": "Borked",
+        }
 
-        if interactive:
-            print(f"\n[Metacritic] Could not auto-fetch for '{game_name}'")
-            print(f"Search URL: https://www.metacritic.com/search/{search_query}/")
-            score = input("Enter Metacritic score (or press Enter to skip): ").strip()
-            count = input("Enter number of reviews (or press Enter to skip): ").strip()
+        if rating_input in rating_map:
+            rating = rating_map[rating_input]
+            return {"protondb_url": protondb_url, "protondb_rating": rating}
 
-            if score and count:
-                return {
-                    "metacritic_score": int(score),
-                    "metacritic_count": int(count),
-                    "metacritic_url": f"https://www.metacritic.com/search/{search_query}/",
-                }
-        return None
-    except Exception as e:
-        logger.error(f"Error fetching Metacritic data: {e}")
-        return None
-
-
-def get_igdb_info(game_name, api_key=None, interactive=True):
-    """Get IGDB rating and review count"""
-    try:
-        if not api_key:
-            logger.debug("IGDB API key not provided")
-            if interactive:
-                print(f"\n[IGDB] No API key configured for '{game_name}'")
-                print("Get API key at: https://api.igdb.com/")
-                print(
-                    f"Search manually: https://www.igdb.com/search?q={quote_plus(game_name)}"
-                )
-                rating = input(
-                    "Enter IGDB rating 0-100 (or press Enter to skip): "
-                ).strip()
-                count = input(
-                    "Enter number of ratings (or press Enter to skip): "
-                ).strip()
-
-                if rating and count:
-                    return {
-                        "igdb_rating": float(rating),
-                        "igdb_count": int(count),
-                        "igdb_url": f"https://www.igdb.com/search?q={quote_plus(game_name)}",
-                    }
-            return None
-
-        # If API key exists, make actual API call
-        # This would require OAuth2 implementation
-        logger.debug("IGDB API implementation needed")
-        return None
-    except Exception as e:
-        logger.error(f"Error fetching IGDB data: {e}")
-        return None
+    return None
 
 
 def get_backloggd_info(game_name, interactive=True):
     """Get Backloggd rating"""
-    try:
-        logger.debug(f"Searching Backloggd for: {game_name}")
-
-        if interactive:
-            print(f"\n[Backloggd] Search for '{game_name}'")
-            print(
-                f"Search URL: https://www.backloggd.com/search/?q={quote_plus(game_name)}"
-            )
-            rating = input(
-                "Enter Backloggd rating 0-5 (or press Enter to skip): "
-            ).strip()
-            count = input("Enter number of ratings (or press Enter to skip): ").strip()
-
-            if rating and count:
-                return {
-                    "backloggd_rating": float(rating),
-                    "backloggd_count": int(count),
-                    "backloggd_url": f"https://www.backloggd.com/search/?q={quote_plus(game_name)}",
-                }
-        return None
-    except Exception as e:
-        logger.error(f"Error fetching Backloggd data: {e}")
-        return None
-
-
-def get_grouvee_info(game_name, interactive=True):
-    """Get Grouvee rating"""
-    try:
-        logger.debug(f"Searching Grouvee for: {game_name}")
-
-        if interactive:
-            print(f"\n[Grouvee] Search for '{game_name}'")
-            print(
-                f"Search URL: https://www.grouvee.com/search/?q={quote_plus(game_name)}"
-            )
-            rating = input(
-                "Enter Grouvee rating 0-5 (or press Enter to skip): "
-            ).strip()
-            count = input("Enter number of ratings (or press Enter to skip): ").strip()
-
-            if rating and count:
-                return {
-                    "grouvee_rating": float(rating),
-                    "grouvee_count": int(count),
-                    "grouvee_url": f"https://www.grouvee.com/search/?q={quote_plus(game_name)}",
-                }
-        return None
-    except Exception as e:
-        logger.error(f"Error fetching Grouvee data: {e}")
-        return None
-
-
-def get_glitchwave_info(game_name, interactive=True):
-    """Get Glitchwave rating"""
-    try:
-        logger.debug(f"Searching Glitchwave for: {game_name}")
-
-        if interactive:
-            print(f"\n[Glitchwave] Search for '{game_name}'")
-            print(
-                f"Search URL: https://glitchwave.com/search/?q={quote_plus(game_name)}"
-            )
-            rating = input(
-                "Enter Glitchwave rating 0-5 (or press Enter to skip): "
-            ).strip()
-            count = input("Enter number of ratings (or press Enter to skip): ").strip()
-
-            if rating and count:
-                return {
-                    "glitchwave_rating": float(rating),
-                    "glitchwave_count": int(count),
-                    "glitchwave_url": f"https://glitchwave.com/search/?q={quote_plus(game_name)}",
-                }
-        return None
-    except Exception as e:
-        logger.error(f"Error fetching Glitchwave data: {e}")
-        return None
-
-
-def get_openscore_info(game_name, interactive=True):
-    """Get OpenScore (OpenCritic) rating"""
-    try:
-        logger.debug(f"Searching OpenScore for: {game_name}")
-
-        if interactive:
-            print(f"\n[OpenScore/OpenCritic] Search for '{game_name}'")
-            print(
-                f"Search URL: https://opencritic.com/search?q={quote_plus(game_name)}"
-            )
-            rating = input(
-                "Enter OpenCritic score 0-100 (or press Enter to skip): "
-            ).strip()
-            count = input("Enter number of reviews (or press Enter to skip): ").strip()
-
-            if rating and count:
-                return {
-                    "openscore_rating": float(rating),
-                    "openscore_count": int(count),
-                    "openscore_url": f"https://opencritic.com/search?q={quote_plus(game_name)}",
-                }
-        return None
-    except Exception as e:
-        logger.error(f"Error fetching OpenScore data: {e}")
-        return None
+    if interactive:
+        return get_manual_input(
+            "Backloggd",
+            game_name,
+            f"https://backloggd.com/search/games/{quote_plus(game_name)}",
+            "0-5",
+        )
+    return None
 
 
 def get_game_infos(urls, interactive=True):
-    config = read_config()
-    itad_api = (
-        config["ITAD"]["api_key"] if config.has_option("ITAD", "api_key") else None
-    )
-    igdb_api = (
-        config["IGDB"]["api_key"]
-        if config.has_section("IGDB") and config.has_option("IGDB", "api_key")
-        else None
-    )
-
     list_game_infos = []
     for url in urls:
         logger.info(f"Processing {url}.")
@@ -410,42 +259,21 @@ def get_game_infos(urls, interactive=True):
             if steam_infos:
                 game_name = steam_infos["name"]
 
-                # ITAD
-                itad_infos = None
-                if itad_api:
-                    itad_infos = get_itad_infos(itad_api, appid)
-                    logger.debug(f"ITAD: {itad_infos}")
+                # ITAD - Manual input
+                itad_infos = get_itad_infos(appid, game_name, interactive)
+                logger.debug(f"ITAD: {itad_infos}")
 
                 # HowLongToBeat
-                howlongtobeat_infos = get_howlongtobeat_infos(game_name)
+                howlongtobeat_infos = get_howlongtobeat_infos(game_name, interactive)
                 logger.debug(f"HowLongToBeat: {howlongtobeat_infos}")
 
-                # ProtonDB
-                protondb_infos = None
-                try:
-                    protondb_infos = get_protondb_infos(appid)
-                    logger.debug(f"ProtonDB: {protondb_infos}")
-                except Exception:
-                    logger.debug("ProtonDB fetch failed")
+                # ProtonDB - Manual input
+                protondb_infos = get_protondb_infos(appid, interactive)
+                logger.debug(f"ProtonDB: {protondb_infos}")
 
-                # New rating sources
-                metacritic_infos = get_metacritic_info(game_name, interactive)
-                logger.debug(f"Metacritic: {metacritic_infos}")
-
-                igdb_infos = get_igdb_info(game_name, igdb_api, interactive)
-                logger.debug(f"IGDB: {igdb_infos}")
-
+                # Backloggd
                 backloggd_infos = get_backloggd_info(game_name, interactive)
                 logger.debug(f"Backloggd: {backloggd_infos}")
-
-                grouvee_infos = get_grouvee_info(game_name, interactive)
-                logger.debug(f"Grouvee: {grouvee_infos}")
-
-                glitchwave_infos = get_glitchwave_info(game_name, interactive)
-                logger.debug(f"Glitchwave: {glitchwave_infos}")
-
-                openscore_infos = get_openscore_info(game_name, interactive)
-                logger.debug(f"OpenScore: {openscore_infos}")
 
                 list_game_infos.append(
                     {
@@ -457,12 +285,7 @@ def get_game_infos(urls, interactive=True):
                         "itad": itad_infos,
                         "howlongtobeat": howlongtobeat_infos,
                         "protondb": protondb_infos,
-                        "metacritic": metacritic_infos,
-                        "igdb": igdb_infos,
                         "backloggd": backloggd_infos,
-                        "grouvee": grouvee_infos,
-                        "glitchwave": glitchwave_infos,
-                        "openscore": openscore_infos,
                     }
                 )
 
@@ -572,24 +395,6 @@ def format_game_info(game_info):
     else:
         howlongtobeat_format = ""
 
-    # Metacritic
-    metacritic_format = ""
-    if game_info.get("metacritic") and game_info["metacritic"]:
-        score = game_info["metacritic"].get("metacritic_score", "")
-        count = game_info["metacritic"].get("metacritic_count", "")
-        url_mc = game_info["metacritic"].get("metacritic_url", "")
-        if score and count and url_mc:
-            metacritic_format = f"[{score}/100 ({count})]({url_mc})"
-
-    # IGDB
-    igdb_format = ""
-    if game_info.get("igdb") and game_info["igdb"]:
-        rating = game_info["igdb"].get("igdb_rating", "")
-        count = game_info["igdb"].get("igdb_count", "")
-        url_igdb = game_info["igdb"].get("igdb_url", "")
-        if rating and count and url_igdb:
-            igdb_format = f"[{rating}/100 ({count})]({url_igdb})"
-
     # Backloggd
     backloggd_format = ""
     if game_info.get("backloggd") and game_info["backloggd"]:
@@ -598,33 +403,6 @@ def format_game_info(game_info):
         url_bl = game_info["backloggd"].get("backloggd_url", "")
         if rating and count and url_bl:
             backloggd_format = f"[{rating}/5 ({count})]({url_bl})"
-
-    # Grouvee
-    grouvee_format = ""
-    if game_info.get("grouvee") and game_info["grouvee"]:
-        rating = game_info["grouvee"].get("grouvee_rating", "")
-        count = game_info["grouvee"].get("grouvee_count", "")
-        url_gr = game_info["grouvee"].get("grouvee_url", "")
-        if rating and count and url_gr:
-            grouvee_format = f"[{rating}/5 ({count})]({url_gr})"
-
-    # Glitchwave
-    glitchwave_format = ""
-    if game_info.get("glitchwave") and game_info["glitchwave"]:
-        rating = game_info["glitchwave"].get("glitchwave_rating", "")
-        count = game_info["glitchwave"].get("glitchwave_count", "")
-        url_gw = game_info["glitchwave"].get("glitchwave_url", "")
-        if rating and count and url_gw:
-            glitchwave_format = f"[{rating}/5 ({count})]({url_gw})"
-
-    # OpenScore
-    openscore_format = ""
-    if game_info.get("openscore") and game_info["openscore"]:
-        rating = game_info["openscore"].get("openscore_rating", "")
-        count = game_info["openscore"].get("openscore_count", "")
-        url_os = game_info["openscore"].get("openscore_url", "")
-        if rating and count and url_os:
-            openscore_format = f"[{rating}/100 ({count})]({url_os})"
 
     # ProtonDB
     protondb_format = ""
@@ -643,12 +421,7 @@ def format_game_info(game_info):
         f"|{historical_low}"
         f"|{platforms}"
         f"|{howlongtobeat_format}"
-        f"|{metacritic_format}"
-        f"|{igdb_format}"
         f"|{backloggd_format}"
-        f"|{grouvee_format}"
-        f"|{glitchwave_format}"
-        f"|{openscore_format}"
         f"|{protondb_format}"
         f"|"
     )
@@ -679,16 +452,11 @@ def create_output(game_infos, file_content):
         "|Historic Lowest Price"
         "|Platforms"
         "|[HowLongToBeat](https://howlongtobeat.com/)"
-        "|[Metacritic](https://www.metacritic.com/)"
-        "|[IGDB](https://www.igdb.com/)"
         "|[Backloggd](https://www.backloggd.com/)"
-        "|[Grouvee](https://www.grouvee.com/)"
-        "|[Glitchwave](https://glitchwave.com/)"
-        "|[OpenCritic](https://opencritic.com/)"
         "|[ProtonDB](https://www.protondb.com/)"
         "|"
     )
-    separator = "|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|"
+    separator = "|:-|:-|:-|:-|:-|:-|:-|:-|:-|:-|"
     if not any(len(x) > 1 for x in file_content):
         content = [format_game_info(x) for x in game_infos]
         content.insert(0, separator)

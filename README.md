@@ -4,23 +4,19 @@ This script creates a formatted Reddit markdown table from a list of Steam games
 
 ## Features
 
-- **Steam Integration**: Reviews, pricing, release dates, platform support
-- **Price Tracking**: Current and historical lowest prices via IsThereAnyDeal
+- **Steam Integration**: Reviews, pricing, release dates, platform support (automated)
+- **Price Tracking**: Current and historical lowest prices (manual input via IsThereAnyDeal)
 - **Quality Indicators**:
-  - Metacritic scores and review counts
-  - IGDB ratings and counts
-  - Backloggd community ratings
-  - Grouvee ratings
-  - Glitchwave scores
-  - OpenCritic/OpenScore ratings
-  - HowLongToBeat completion times
-  - ProtonDB Linux compatibility ratings
+  - Backloggd community ratings (manual input)
+  - HowLongToBeat completion times (manual input)
+  - ProtonDB Linux compatibility ratings (manual input)
+
+**Note**: Due to bot protection and unreliable APIs, all data sources (except Steam) now display search URLs for you to click and manually enter the data.
 
 ## Requirements
 
 - Python 3.x
 - requests
-- howlongtobeatpy
 
 ## Installation
 
@@ -37,15 +33,9 @@ python game_deals.py -h
 
 ## Configuration
 
-### IsThereAnyDeal (Required for pricing)
-- Create an API key on https://isthereanydeal.com/dev/app/
-- Copy `config_example.ini` to `config.ini`
-- Replace `ITAD_API_KEY_HERE` with your API key
+No API keys are required. All data sources (except Steam and ProtonDB) use manual input.
 
-### IGDB (Optional, for automated IGDB ratings)
-- Get API key at: https://api.igdb.com/
-- Add to `config.ini` under `[IGDB]` section
-- Without API key, you'll be prompted to enter data manually in interactive mode
+You can optionally create a `config.ini` file (copy from `config_example.ini`) but it's no longer necessary.
 
 ## Usage
 
@@ -93,7 +83,7 @@ Tier_3 9€
 ```bash
 python game_deals.py example.txt
 ```
-You'll be prompted to manually enter ratings for sources without API access.
+The script will display search URLs for each rating source. Click the URL, check the data on the website, and enter it manually when prompted.
 
 **Using CLI arguments directly:**
 ```bash
@@ -108,7 +98,7 @@ python game_deals.py -g https://store.steampowered.com/app/466560/Northgard/ 108
 ```bash
 python game_deals.py --no-interactive example.txt
 ```
-Skips all prompts and uses only automated data sources.
+Skips all manual input prompts and uses only automated data sources (Steam only).
 
 **Debug mode:**
 ```bash
@@ -123,11 +113,6 @@ Creates a file named `TIMESTAMP_game_deals.txt` with a markdown table containing
 
 - [Steam](https://store.steampowered.com/)
 - [IsThereAnyDeal](https://isthereanydeal.com/)
-- [Metacritic](https://www.metacritic.com/)
-- [IGDB](https://www.igdb.com/)
 - [Backloggd](https://www.backloggd.com/)
-- [Grouvee](https://www.grouvee.com/)
-- [Glitchwave](https://glitchwave.com/)
-- [OpenCritic](https://opencritic.com/)
 - [HowLongToBeat](https://howlongtobeat.com/)
 - [ProtonDB](https://www.protondb.com/)
